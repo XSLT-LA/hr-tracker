@@ -143,6 +143,7 @@
     <input id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password">
     <button onclick="doLogin()">Sign in</button>
     <div id="loginErr"></div>
+    <div style="text-align:center;margin-top:16px"><a href="#" onclick="startDemo();return false;" style="font-size:13px;color:var(--brand);text-decoration:none">▶ Preview with demo data (no login)</a></div>
   </div>
 </div>
 
@@ -450,6 +451,14 @@ const SAMPLE = {
 };
 
 let data=null;
+let DEMO=false;
+function startDemo(){
+  DEMO=true;
+  data={ settings:{earnedAllowance:15, sickAllowance:5},
+         departments:["Engineering","Design","HR","Sales","Marketing","Finance"],
+         employees:[], leaves:[], interns:[] };
+  startApp("Demo mode — testing (changes not saved)");
+}
 
 /* =====================================================================
    AUTH
@@ -494,14 +503,31 @@ function appliedInYear(empId,type,year){ return data.leaves.filter(l=>l.employee
 function minLeaveYear(){ let min=null; data.leaves.forEach(l=>{const y=new Date(l.date).getFullYear(); if(min===null||y<min)min=y;}); return min; }
 /* Earned Leave carries forward: leftover EL at end of previous year is added on top of the fixed allowance. Sick leave does not carry. */
 function empExtra(empId){ const e=data.employees.find(x=>x.employeeId===empId); return e&&e.extraLeaves?Number(e.extraLeaves):0; }
-function elCarryForward(empId,year){
-  const floor=minLeaveYear();
-  if(floor===null||year<=floor) return 0;
-  const prevAvail=data.settings.earnedAllowance + empExtra(empId) + elCarryForward(empId,year-1);
-  const prevApplied=appliedInYear(empId,"Earned Leave",year-1);
-  return Math.max(0, prevAvail-prevApplied);
+function empStartYear(empId){
+  const e=data.employees.find(x=>x.employeeId===empId);
+  if(e&&e.joinDate){ const y=new Date(e.joinDate).getFullYear(); if(!isNaN(y)) return y; }
+  return today().getFullYear(); // fallback if no join date
 }
-function elAvailable(empId,year){ return data.settings.earnedAllowance + empExtra(empId) + elCarryForward(empId,year); }
+/* Earned-leave available in a given year:
+   fixed allowance granted EVERY year from the join year onward, plus the one-time
+   extra at the join year, carrying forward whatever was not used. */
+function elAvailable(empId,year){
+  const startY=empStartYear(empId);
+  if(year<startY) return 0;
+  const fixed=data.settings.earnedAllowance, extra=empExtra(empId);
+  let carryIn=0;
+  for(let y=startY; y<year; y++){
+    const grant=fixed + (y===startY?extra:0);
+    carryIn=Math.max(0, carryIn + grant - appliedInYear(empId,"Earned Leave",y));
+  }
+  const grantThis=fixed + (year===startY?extra:0);
+  return carryIn + grantThis;
+}
+function elCarryForward(empId,year){
+  const startY=empStartYear(empId);
+  const grantThis=data.settings.earnedAllowance + (year===startY?empExtra(empId):0);
+  return Math.max(0, elAvailable(empId,year) - grantThis);
+}
 function num(n){ return n%1===0?String(n):n.toFixed(1); }
 
 /* RENDER ALL */
@@ -574,6 +600,7 @@ async function saveLeave(){
     }
   }
 
+  if(DEMO){ dates.forEach((ds,n)=>data.leaves.push({id:"L"+Date.now()+"_"+n,employeeId:emp,date:ds,type,portion,note})); leaveMsg(`Saved ${dates.length} day(s) of ${type} (${portion}) for ${empName(emp)}.`,true); document.getElementById("e_note").value=""; document.getElementById("e_to").value=""; renderAll(); setTimeout(()=>leaveMsg("",true),4000); return; }
   // passed checks -> write to Supabase
   const rows=dates.map(ds=>({employee_id:emp,date:ds,type,portion,note:note||null}));
   const {data:ins,error}=await sb.from('leaves').insert(rows).select();
@@ -640,11 +667,10 @@ function renderLeaves(){
     const total=tE+tS+tL; // WFH not counted as absence
     // remaining balance = (fixed allowance + carry-forward) - applied this year
     const yE=appliedInYear(e.employeeId,"Earned Leave",y), yS=appliedInYear(e.employeeId,"Sick Leave",y);
-    const carry=elCarryForward(e.employeeId,y); const extra=empExtra(e.employeeId);
-    const elLeft=data.settings.earnedAllowance+extra+carry-yE, skLeft=data.settings.sickAllowance-yS;
+    const avail=elAvailable(e.employeeId,y); const carry=elCarryForward(e.employeeId,y); const extra=empExtra(e.employeeId);
+    const elLeft=avail-yE, skLeft=data.settings.sickAllowance-yS;
     const dash=n=>n?num(n):"-";
-    const elNote=[extra?`+${num(extra)} extra`:'',carry?`+${num(carry)} c/f`:''].filter(Boolean).join(', ');
-    const elLeftCell=`<td class="tot" style="color:${elLeft<0?'var(--bad)':'var(--earned)'}" title="Fixed ${data.settings.earnedAllowance}${extra?(' + extra '+num(extra)):''}${carry?(' + carry-forward '+num(carry)):''} − applied ${num(yE)}">${num(elLeft)}${elNote?`<br><span style="font-weight:400;font-size:10px;color:var(--muted)">incl. ${elNote}</span>`:''}</td>`;
+    const elLeftCell=`<td class="tot" style="color:${elLeft<0?'var(--bad)':'var(--earned)'}" title="Available ${num(avail)} (fixed ${num(data.settings.earnedAllowance)}/yr from ${empStartYear(e.employeeId)}${extra?(', extra '+num(extra)):''}${carry?(', carried '+num(carry)):''}) − applied ${num(yE)}">${num(elLeft)}${carry?`<br><span style="font-weight:400;font-size:10px;color:var(--muted)">incl. +${num(carry)} carried</span>`:''}</td>`;
     const skLeftCell=`<td class="tot" style="color:${skLeft<0?'var(--bad)':'var(--earned)'}">${num(skLeft)}</td>`;
     body+=`<tr><td class="id">${e.employeeId}</td><td class="emp">${e.name}</td>${cells}<td class="tot">${dash(tE)}</td>${elLeftCell}<td class="tot">${dash(tS)}</td>${skLeftCell}<td class="tot">${dash(tW)}</td><td class="tot">${dash(tL)}</td><td class="tot">${dash(total)}</td></tr>`;
   });
@@ -670,7 +696,7 @@ function exportSheetCSV(){
     recs.forEach(r=>{const v=dayValue(r); if(r.type==="Earned Leave")tE+=v;else if(r.type==="Sick Leave")tS+=v;else if(r.type==="Work From Home")tW+=v;else tL+=v;});
     const yE=appliedInYear(e.employeeId,"Earned Leave",y), yS=appliedInYear(e.employeeId,"Sick Leave",y);
     const carry=elCarryForward(e.employeeId,y);
-    row.push(tE,num(carry),data.settings.earnedAllowance+empExtra(e.employeeId)+carry-yE,tS,data.settings.sickAllowance-yS,tW,tL,tE+tS+tL); rows.push(row.join(","));
+    row.push(tE,num(carry),elAvailable(e.employeeId,y)-yE,tS,data.settings.sickAllowance-yS,tW,tL,tE+tS+tL); rows.push(row.join(","));
   });
   const blob=new Blob([rows.join("\n")],{type:"text/csv"}); const url=URL.createObjectURL(blob);
   const a=document.createElement("a"); a.href=url; a.download=`leaves-${MONTHS[m]}-${y}.csv`; a.click(); URL.revokeObjectURL(url);
@@ -710,6 +736,7 @@ async function saveAllowances(){
   const el=parseFloat(document.getElementById("al_el").value), sk=parseFloat(document.getElementById("al_sick").value);
   const pass=document.getElementById("al_pass").value;
   if(isNaN(el)||isNaN(sk)||el<0||sk<0){ msg.style.color="var(--bad)"; msg.textContent="Enter valid allowance numbers."; return; }
+  if(DEMO){ data.settings.earnedAllowance=el; data.settings.sickAllowance=sk; document.getElementById("al_pass").value=""; msg.style.color="var(--ok)"; msg.textContent="Saved ✓ (demo)"; renderEmployees(); renderLeaves(); setTimeout(()=>{if(msg)msg.textContent="";},2500); return; }
   // verify the signed-in user's password before allowing the change
   const {data:u}=await sb.auth.getUser();
   const email=u&&u.user?u.user.email:null;
@@ -745,6 +772,7 @@ async function saveEmployee(){
     extraLeaves:parseFloat(g("m_emp_extra"))||0};
   if(!rec.employeeId||!rec.name){alert("Employee ID and name are required.");return;}
   if(!orig && data.employees.find(x=>x.employeeId===rec.employeeId)){alert("That Employee ID already exists.");return;}
+  if(DEMO){ const i=data.employees.findIndex(x=>x.employeeId===(orig||rec.employeeId)); if(i>=0)data.employees[i]=rec; else data.employees.push(rec); closeModal("empModal"); renderAll(); return; }
   if(orig && orig!==rec.employeeId){ const del=await sb.from('employees').delete().eq('employee_id',orig); if(del.error){alert('Save failed: '+del.error.message);return;} }
   const {error}=await sb.from('employees').upsert(mapEmpToDb(rec),{onConflict:'employee_id'});
   if(error){alert('Save failed: '+error.message);return;}
@@ -761,6 +789,7 @@ function renderDeptChips(){
 async function addDept(){
   const v=document.getElementById("newDept").value.trim(); if(!v)return;
   if(data.departments.includes(v)){ document.getElementById("newDept").value=""; return; }
+  if(DEMO){ data.departments.push(v); data.departments.sort(); document.getElementById("newDept").value=""; renderDeptChips(); renderDeptFilters(); return; }
   const {error}=await sb.from('departments').insert({name:v});
   if(error){ alert('Add failed: '+error.message); return; }
   data.departments.push(v); data.departments.sort();
@@ -769,6 +798,7 @@ async function addDept(){
 async function removeDept(d){
   const inUse=data.employees.some(e=>e.department===d);
   if(inUse && !confirm(`"${d}" is assigned to employees. Remove it anyway? Their department stays but won't be in the list.`))return;
+  if(DEMO){ data.departments=data.departments.filter(x=>x!==d); renderDeptChips(); renderDeptFilters(); renderEmployees(); return; }
   const {error}=await sb.from('departments').delete().eq('name',d);
   if(error){ alert('Remove failed: '+error.message); return; }
   data.departments=data.departments.filter(x=>x!==d); renderDeptChips(); renderDeptFilters(); renderEmployees();
@@ -815,6 +845,7 @@ function renderInterns(){
 async function internOffer(id){
   const it=data.interns.find(x=>x.internId===id);
   if(!confirm(`${it.name} received an offer letter — remove them from the intern list?`)) return;
+  if(DEMO){ data.interns=data.interns.filter(x=>x.internId!==id); renderInterns(); return; }
   const {error}=await sb.from('interns').delete().eq('intern_id',id);
   if(error){ alert('Remove failed: '+error.message); return; }
   data.interns=data.interns.filter(x=>x.internId!==id); renderInterns();
@@ -822,6 +853,7 @@ async function internOffer(id){
 async function deleteIntern(id){
   const it=data.interns.find(x=>x.internId===id);
   if(!confirm(`Delete intern ${it.name}? This cannot be undone.`)) return;
+  if(DEMO){ data.interns=data.interns.filter(x=>x.internId!==id); renderInterns(); return; }
   const {error}=await sb.from('interns').delete().eq('intern_id',id);
   if(error){ alert('Delete failed: '+error.message); return; }
   data.interns=data.interns.filter(x=>x.internId!==id); renderInterns();
@@ -859,6 +891,7 @@ async function saveIntern(){
   if(!internDraft.internId||!internDraft.name){alert("Intern ID and name are required.");return;}
   const orig=document.getElementById("m_int_id_orig").value;
   if(!orig && data.interns.find(x=>x.internId===internDraft.internId)){alert("That Intern ID already exists.");return;}
+  if(DEMO){ const i=data.interns.findIndex(x=>x.internId===(orig||internDraft.internId)); if(i>=0)data.interns[i]=internDraft; else data.interns.push(internDraft); closeModal("internModal"); renderInterns(); return; }
   if(orig && orig!==internDraft.internId){ const del=await sb.from('interns').delete().eq('intern_id',orig); if(del.error){alert('Save failed: '+del.error.message);return;} }
   const {error}=await sb.from('interns').upsert(mapInternToDb(internDraft),{onConflict:'intern_id'});
   if(error){alert('Save failed: '+error.message);return;}
@@ -883,6 +916,7 @@ function restoreData(ev){
       const d=JSON.parse(r.result);
       if(!Array.isArray(d.employees)||!Array.isArray(d.leaves)){ alert("This doesn't look like a valid HR backup file."); return; }
       if(!confirm("Restore this backup? It will REPLACE all data in the database.")) return;
+      if(DEMO){ data=d; if(!data.settings)data.settings={earnedAllowance:15,sickAllowance:5}; if(!data.departments)data.departments=[]; if(!data.interns)data.interns=[]; initFilters(); renderAll(); alert("Backup restored (demo)."); return; }
       // clear existing
       await sb.from('leaves').delete().not('id','is',null);
       await sb.from('employees').delete().neq('employee_id','');
