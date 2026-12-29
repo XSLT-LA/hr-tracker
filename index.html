@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HR Management System</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root{
     --bg:#0f172a; --surface:#ffffff; --muted:#64748b; --line:#e2e8f0;
@@ -365,11 +366,10 @@
    CONFIG  —  edit these
    ===================================================================== */
 const CONFIG = {
-  AUTH_EMAIL: "hr@company.com",    // replace with the email you send me
-  AUTH_PASSWORD: "changeme",       // replace with the password you send me
-  SUPABASE_URL: "",                // fill in Phase 3
-  SUPABASE_ANON_KEY: ""            // fill in Phase 3
+  SUPABASE_URL: "https://xhdsozzfzjubniyhvkiy.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_dhPkHyOY0WEw4yA9JCJsuQ_q6r9DYJX"
 };
+const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
 
 /* Leave types -> codes (matches the reference sheet) */
 const LEAVE_TYPES = {
@@ -388,15 +388,32 @@ function dayValue(rec){ return rec.portion==="Full Day"?1:0.5; }
 /* =====================================================================
    DATA LAYER (Phase 1: browser localStorage; swap to Supabase in Phase 3)
    ===================================================================== */
-const FRESH = {
-  settings:{earnedAllowance:15, sickAllowance:5},
-  departments:["Engineering","Design","HR","Sales","Marketing","Finance"],
-  employees:[], leaves:[], interns:[]
-};
-const DB = {
-  load(){ const raw=localStorage.getItem("hrdata3"); if(raw){try{return JSON.parse(raw);}catch(e){}} return structuredClone(FRESH); },
-  save(d){ localStorage.setItem("hrdata3", JSON.stringify(d)); }
-};
+/* ---- Supabase <-> app field mapping ---- */
+const mapEmpFromDb=r=>({employeeId:r.employee_id,name:r.name,dateOfBirth:r.date_of_birth,joinDate:r.join_date,department:r.department,manager:r.manager,laptopNumber:r.laptop_number,status:r.status,laptopSubmitted:r.laptop_submitted,bondSigned:r.bond_signed,extraLeaves:Number(r.extra_leaves)||0});
+const mapEmpToDb=e=>({employee_id:e.employeeId,name:e.name,date_of_birth:e.dateOfBirth||null,join_date:e.joinDate||null,department:e.department||null,manager:e.manager||null,laptop_number:e.laptopNumber||null,status:e.status,laptop_submitted:!!e.laptopSubmitted,bond_signed:!!e.bondSigned,extra_leaves:Number(e.extraLeaves)||0});
+const mapLeaveFromDb=r=>({id:r.id,employeeId:r.employee_id,date:r.date,type:r.type,portion:r.portion,note:r.note});
+const mapInternFromDb=r=>({internId:r.intern_id,name:r.name,joinDate:r.join_date,attendance:r.attendance||[],performance:r.performance||[]});
+const mapInternToDb=i=>({intern_id:i.internId,name:i.name,join_date:i.joinDate||null,attendance:i.attendance||[],performance:i.performance||[]});
+
+/* ---- Load everything from Supabase into the in-memory cache ---- */
+async function loadAll(){
+  const [e,l,i,d,s]=await Promise.all([
+    sb.from('employees').select('*').order('employee_id'),
+    sb.from('leaves').select('*'),
+    sb.from('interns').select('*').order('intern_id'),
+    sb.from('departments').select('*').order('name'),
+    sb.from('settings').select('*').eq('id',1).maybeSingle()
+  ]);
+  const err=e.error||l.error||i.error||d.error;
+  if(err){ alert('Could not load data from the database: '+err.message); }
+  data={
+    employees:(e.data||[]).map(mapEmpFromDb),
+    leaves:(l.data||[]).map(mapLeaveFromDb),
+    interns:(i.data||[]).map(mapInternFromDb),
+    departments:(d.data||[]).map(x=>x.name),
+    settings:s.data?{earnedAllowance:Number(s.data.earned_allowance),sickAllowance:Number(s.data.sick_allowance)}:{earnedAllowance:15,sickAllowance:5}
+  };
+}
 
 const SAMPLE = {
   settings:{earnedAllowance:15, sickAllowance:5},
@@ -437,21 +454,20 @@ let data=null;
 /* =====================================================================
    AUTH
    ===================================================================== */
-function doLogin(){
+async function doLogin(){
   const email=document.getElementById("loginEmail").value.trim();
   const pass=document.getElementById("loginPass").value;
-  if(email.toLowerCase()===CONFIG.AUTH_EMAIL.toLowerCase() && pass===CONFIG.AUTH_PASSWORD){
-    sessionStorage.setItem("hr_auth","1"); sessionStorage.setItem("hr_user",email); startApp(email);
-  }else{ document.getElementById("loginErr").textContent="Incorrect email or password."; }
+  const errEl=document.getElementById("loginErr");
+  errEl.style.color="var(--muted)"; errEl.textContent="Signing in…";
+  const {error}=await sb.auth.signInWithPassword({email,password:pass});
+  if(error){ errEl.style.color="var(--bad)"; errEl.textContent="Incorrect email or password."; return; }
+  await loadAll(); startApp(email);
 }
-function logout(){ sessionStorage.removeItem("hr_auth"); location.reload(); }
+async function logout(){ await sb.auth.signOut(); location.reload(); }
 function startApp(email){
   document.getElementById("login").style.display="none";
   document.getElementById("app").style.display="block";
-  document.getElementById("whoami").textContent=email||sessionStorage.getItem("hr_user")||"Signed in";
-  data=DB.load();
-  if(!data.departments) data.departments=[...SAMPLE.departments];
-  if(!data.settings) data.settings={earnedAllowance:15, sickAllowance:5};
+  document.getElementById("whoami").textContent=email||"Signed in";
   initFilters(); renderAll();
 }
 
@@ -522,7 +538,7 @@ function leaveMsg(text,ok){
   const el=document.getElementById("e_msg");
   el.textContent=text; el.style.color=ok?"var(--ok)":"var(--bad)";
 }
-function saveLeave(){
+async function saveLeave(){
   const emp=document.getElementById("e_emp").value, type=document.getElementById("e_type").value, portion=document.getElementById("e_portion").value;
   const from=document.getElementById("e_from").value, to=document.getElementById("e_to").value, note=document.getElementById("e_note").value.trim();
   if(!emp||!from){ leaveMsg("Select an employee and a from-date.",false); return; }
@@ -558,9 +574,11 @@ function saveLeave(){
     }
   }
 
-  // passed checks -> apply
-  dates.forEach((ds,n)=>{ data.leaves.push({id:"L"+Date.now()+"_"+n,employeeId:emp,date:ds,type,portion,note}); });
-  DB.save(data);
+  // passed checks -> write to Supabase
+  const rows=dates.map(ds=>({employee_id:emp,date:ds,type,portion,note:note||null}));
+  const {data:ins,error}=await sb.from('leaves').insert(rows).select();
+  if(error){ leaveMsg('Save failed: '+error.message,false); return; }
+  (ins||[]).forEach(r=>data.leaves.push(mapLeaveFromDb(r)));
   leaveMsg(`Saved ${dates.length} day(s) of ${type} (${portion}) for ${empName(emp)}.`,true);
   document.getElementById("e_note").value=""; document.getElementById("e_to").value="";
   renderAll(); setTimeout(()=>leaveMsg("",true),4000);
@@ -687,13 +705,20 @@ function renderEmployees(){
     </tr>`;
   }).join("")||`<tr><td colspan="11" class="empty" style="text-align:center">No employees.</td></tr>`;
 }
-function saveAllowances(){
+async function saveAllowances(){
   const msg=document.getElementById("al_msg");
   const el=parseFloat(document.getElementById("al_el").value), sk=parseFloat(document.getElementById("al_sick").value);
   const pass=document.getElementById("al_pass").value;
-  if(pass!==CONFIG.AUTH_PASSWORD){ msg.style.color="var(--bad)"; msg.textContent="Wrong password — allowance not changed."; return; }
   if(isNaN(el)||isNaN(sk)||el<0||sk<0){ msg.style.color="var(--bad)"; msg.textContent="Enter valid allowance numbers."; return; }
-  data.settings.earnedAllowance=el; data.settings.sickAllowance=sk; DB.save(data);
+  // verify the signed-in user's password before allowing the change
+  const {data:u}=await sb.auth.getUser();
+  const email=u&&u.user?u.user.email:null;
+  if(!email){ msg.style.color="var(--bad)"; msg.textContent="Session expired — sign in again."; return; }
+  const {error:perr}=await sb.auth.signInWithPassword({email,password:pass});
+  if(perr){ msg.style.color="var(--bad)"; msg.textContent="Wrong password — allowance not changed."; return; }
+  const {error}=await sb.from('settings').update({earned_allowance:el,sick_allowance:sk}).eq('id',1);
+  if(error){ msg.style.color="var(--bad)"; msg.textContent="Save failed: "+error.message; return; }
+  data.settings.earnedAllowance=el; data.settings.sickAllowance=sk;
   document.getElementById("al_pass").value="";
   msg.style.color="var(--ok)"; msg.textContent="Saved ✓"; renderEmployees(); renderLeaves();
   setTimeout(()=>{if(msg)msg.textContent="";},2500);
@@ -712,16 +737,20 @@ function openEmpModal(id){
   set("m_emp_extra",e&&e.extraLeaves?e.extraLeaves:0);
   document.getElementById("empModal").classList.add("open");
 }
-function saveEmployee(){
+async function saveEmployee(){
   const orig=document.getElementById("m_emp_id_orig").value; const g=f=>document.getElementById(f).value.trim();
   const rec={employeeId:g("m_emp_id"),name:g("m_emp_name"),dateOfBirth:g("m_emp_dob"),joinDate:g("m_emp_join"),
     department:g("m_emp_dept"),manager:g("m_emp_mgr"),laptopNumber:g("m_emp_laptop"),status:g("m_emp_status"),
     laptopSubmitted:g("m_emp_lapsub")==="true",bondSigned:g("m_emp_bond")==="true",
     extraLeaves:parseFloat(g("m_emp_extra"))||0};
   if(!rec.employeeId||!rec.name){alert("Employee ID and name are required.");return;}
-  if(orig){const i=data.employees.findIndex(x=>x.employeeId===orig);data.employees[i]=rec;}
-  else{if(data.employees.find(x=>x.employeeId===rec.employeeId)){alert("That Employee ID already exists.");return;}data.employees.push(rec);}
-  DB.save(data); closeModal("empModal"); renderAll();
+  if(!orig && data.employees.find(x=>x.employeeId===rec.employeeId)){alert("That Employee ID already exists.");return;}
+  if(orig && orig!==rec.employeeId){ const del=await sb.from('employees').delete().eq('employee_id',orig); if(del.error){alert('Save failed: '+del.error.message);return;} }
+  const {error}=await sb.from('employees').upsert(mapEmpToDb(rec),{onConflict:'employee_id'});
+  if(error){alert('Save failed: '+error.message);return;}
+  const i=data.employees.findIndex(x=>x.employeeId===(orig||rec.employeeId));
+  if(i>=0)data.employees[i]=rec; else data.employees.push(rec);
+  closeModal("empModal"); renderAll();
 }
 
 /* DEPARTMENTS */
@@ -729,15 +758,20 @@ function openDeptModal(){ renderDeptChips(); document.getElementById("deptModal"
 function renderDeptChips(){
   document.getElementById("deptChips").innerHTML=data.departments.map(d=>`<span class="dchip">${d} <button onclick="removeDept('${d.replace(/'/g,"\\'")}')">×</button></span>`).join("")||'<span class="empty">No departments yet.</span>';
 }
-function addDept(){
+async function addDept(){
   const v=document.getElementById("newDept").value.trim(); if(!v)return;
-  if(!data.departments.includes(v))data.departments.push(v);
-  document.getElementById("newDept").value=""; DB.save(data); renderDeptChips(); renderDeptFilters();
+  if(data.departments.includes(v)){ document.getElementById("newDept").value=""; return; }
+  const {error}=await sb.from('departments').insert({name:v});
+  if(error){ alert('Add failed: '+error.message); return; }
+  data.departments.push(v); data.departments.sort();
+  document.getElementById("newDept").value=""; renderDeptChips(); renderDeptFilters();
 }
-function removeDept(d){
+async function removeDept(d){
   const inUse=data.employees.some(e=>e.department===d);
   if(inUse && !confirm(`"${d}" is assigned to employees. Remove it anyway? Their department stays but won't be in the list.`))return;
-  data.departments=data.departments.filter(x=>x!==d); DB.save(data); renderDeptChips(); renderDeptFilters(); renderEmployees();
+  const {error}=await sb.from('departments').delete().eq('name',d);
+  if(error){ alert('Remove failed: '+error.message); return; }
+  data.departments=data.departments.filter(x=>x!==d); renderDeptChips(); renderDeptFilters(); renderEmployees();
 }
 
 /* INTERNS */
@@ -778,17 +812,19 @@ function renderInterns(){
     </div>`;
   }).join("")||`<div class="empty">No interns yet.</div>`;
 }
-function internOffer(id){
+async function internOffer(id){
   const it=data.interns.find(x=>x.internId===id);
-  if(confirm(`${it.name} received an offer letter — remove them from the intern list?`)){
-    data.interns=data.interns.filter(x=>x.internId!==id); DB.save(data); renderInterns();
-  }
+  if(!confirm(`${it.name} received an offer letter — remove them from the intern list?`)) return;
+  const {error}=await sb.from('interns').delete().eq('intern_id',id);
+  if(error){ alert('Remove failed: '+error.message); return; }
+  data.interns=data.interns.filter(x=>x.internId!==id); renderInterns();
 }
-function deleteIntern(id){
+async function deleteIntern(id){
   const it=data.interns.find(x=>x.internId===id);
-  if(confirm(`Delete intern ${it.name}? This cannot be undone.`)){
-    data.interns=data.interns.filter(x=>x.internId!==id); DB.save(data); renderInterns();
-  }
+  if(!confirm(`Delete intern ${it.name}? This cannot be undone.`)) return;
+  const {error}=await sb.from('interns').delete().eq('intern_id',id);
+  if(error){ alert('Delete failed: '+error.message); return; }
+  data.interns=data.interns.filter(x=>x.internId!==id); renderInterns();
 }
 function openInternModal(id){
   const it=id?data.interns.find(x=>x.internId===id):null;
@@ -816,15 +852,19 @@ function addPerf(){
   if(!desc)return; internDraft.performance.push({date:iso(today()),rating:Number(r),description:desc});
   document.getElementById("m_int_perfdesc").value=""; refreshInternPreview();
 }
-function saveIntern(){
+async function saveIntern(){
   internDraft.internId=document.getElementById("m_int_id").value.trim();
   internDraft.name=document.getElementById("m_int_name").value.trim();
   internDraft.joinDate=document.getElementById("m_int_join").value;
   if(!internDraft.internId||!internDraft.name){alert("Intern ID and name are required.");return;}
   const orig=document.getElementById("m_int_id_orig").value;
-  if(orig){const i=data.interns.findIndex(x=>x.internId===orig);data.interns[i]=internDraft;}
-  else{if(data.interns.find(x=>x.internId===internDraft.internId)){alert("That Intern ID already exists.");return;}data.interns.push(internDraft);}
-  DB.save(data); closeModal("internModal"); renderInterns();
+  if(!orig && data.interns.find(x=>x.internId===internDraft.internId)){alert("That Intern ID already exists.");return;}
+  if(orig && orig!==internDraft.internId){ const del=await sb.from('interns').delete().eq('intern_id',orig); if(del.error){alert('Save failed: '+del.error.message);return;} }
+  const {error}=await sb.from('interns').upsert(mapInternToDb(internDraft),{onConflict:'intern_id'});
+  if(error){alert('Save failed: '+error.message);return;}
+  const i=data.interns.findIndex(x=>x.internId===(orig||internDraft.internId));
+  if(i>=0)data.interns[i]=internDraft; else data.interns.push(internDraft);
+  closeModal("internModal"); renderInterns();
 }
 
 function closeModal(id){ document.getElementById(id).classList.remove("open"); }
@@ -838,23 +878,33 @@ function backupData(){
 function restoreData(ev){
   const f=ev.target.files[0]; if(!f)return;
   const r=new FileReader();
-  r.onload=()=>{
+  r.onload=async ()=>{
     try{
       const d=JSON.parse(r.result);
       if(!Array.isArray(d.employees)||!Array.isArray(d.leaves)){ alert("This doesn't look like a valid HR backup file."); return; }
-      if(!confirm("Restore this backup? It will replace ALL current data.")) return;
-      data=d;
-      if(!data.settings) data.settings={earnedAllowance:15,sickAllowance:5};
-      if(!data.departments) data.departments=[];
-      if(!data.interns) data.interns=[];
-      DB.save(data); initFilters(); renderAll(); alert("Backup restored.");
-    }catch(e){ alert("Could not read that file."); }
+      if(!confirm("Restore this backup? It will REPLACE all data in the database.")) return;
+      // clear existing
+      await sb.from('leaves').delete().not('id','is',null);
+      await sb.from('employees').delete().neq('employee_id','');
+      await sb.from('interns').delete().neq('intern_id','');
+      await sb.from('departments').delete().neq('name','');
+      // insert from backup
+      if(d.employees.length) await sb.from('employees').insert(d.employees.map(mapEmpToDb));
+      if(d.leaves.length) await sb.from('leaves').insert(d.leaves.map(l=>({employee_id:l.employeeId,date:l.date,type:l.type,portion:l.portion||'Full Day',note:l.note||null})));
+      if(Array.isArray(d.interns)&&d.interns.length) await sb.from('interns').insert(d.interns.map(mapInternToDb));
+      if(Array.isArray(d.departments)&&d.departments.length) await sb.from('departments').insert(d.departments.map(n=>({name:n})));
+      if(d.settings) await sb.from('settings').update({earned_allowance:d.settings.earnedAllowance,sick_allowance:d.settings.sickAllowance}).eq('id',1);
+      await loadAll(); initFilters(); renderAll(); alert("Backup restored.");
+    }catch(e){ alert("Restore failed: "+e.message); }
   };
   r.readAsText(f); ev.target.value="";
 }
 
-/* BOOT */
-if(sessionStorage.getItem("hr_auth")==="1"){ startApp(); }
+/* BOOT — restore an existing Supabase session if present */
+(async ()=>{
+  const {data:{session}}=await sb.auth.getSession();
+  if(session){ await loadAll(); startApp(session.user.email); }
+})();
 document.getElementById("loginPass").addEventListener("keydown",e=>{ if(e.key==="Enter")doLogin(); });
 </script>
 </body>
