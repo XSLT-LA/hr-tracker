@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HR Management System</title>
+<style>
+  :root{
+    --bg:#0f172a; --surface:#ffffff; --muted:#64748b; --line:#e2e8f0;
+    --brand:#4f46e5; --brand-dark:#4338ca; --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+    --earned:#2f8f4e; --sick:#1aa3a3; --wfh:#e0a800; --lwp:#6366f1;
+    --text:#0f172a; --soft:#f8fafc;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--text);background:var(--soft);line-height:1.5}
+  button{font-family:inherit;cursor:pointer}
+  input,select,textarea{font-family:inherit;font-size:14px}
+
+  /* Login */
+  #login{position:fixed;inset:0;background:linear-gradient(135deg,#4f46e5,#1aa3a3);display:flex;align-items:center;justify-content:center;z-index:50}
+  #login .card{background:#fff;padding:40px;border-radius:16px;width:360px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  #login h1{font-size:22px;margin-bottom:4px}
+  #login p{color:var(--muted);font-size:13px;margin-bottom:24px}
+  #login label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+  #login input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px}
+  #login button{width:100%;margin-top:22px;padding:12px;background:var(--brand);color:#fff;border:none;border-radius:9px;font-weight:600;font-size:15px}
+  #login button:hover{background:var(--brand-dark)}
+  #loginErr{color:var(--bad);font-size:13px;margin-top:12px;min-height:18px;text-align:center}
+
+  /* Shell */
+  #app{display:none;min-height:100vh}
+  .layout{display:flex;min-height:100vh}
+  aside{width:230px;background:var(--bg);color:#cbd5e1;flex-shrink:0;display:flex;flex-direction:column}
+  aside .logo{padding:22px 20px;font-weight:700;color:#fff;font-size:17px;border-bottom:1px solid #1e293b}
+  aside .logo span{color:#818cf8}
+  nav{padding:12px 0;flex:1}
+  nav a{display:flex;align-items:center;gap:11px;padding:12px 20px;color:#cbd5e1;text-decoration:none;font-size:14px;border-left:3px solid transparent}
+  nav a:hover{background:#1e293b;color:#fff}
+  nav a.active{background:#1e293b;color:#fff;border-left-color:var(--brand)}
+  nav a .ico{width:18px;text-align:center}
+  aside .foot{padding:16px 20px;border-top:1px solid #1e293b;font-size:12px}
+  aside .foot button{background:none;border:1px solid #334155;color:#cbd5e1;padding:7px 12px;border-radius:7px;width:100%;margin-top:8px}
+  aside .foot button:hover{background:#1e293b}
+
+  main{flex:1;padding:28px 34px;overflow:auto}
+  .page{display:none}
+  .page.active{display:block}
+  .page h2{font-size:23px;margin-bottom:4px}
+  .page .sub{color:var(--muted);font-size:14px;margin-bottom:24px}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin-bottom:26px}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
+  .stat .label{font-size:13px;color:var(--muted);font-weight:600}
+  .stat .num{font-size:34px;font-weight:700;margin-top:6px}
+  .stat .hint{font-size:12px;color:var(--muted);margin-top:4px}
+  .stat.accent{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .stat.accent .label,.stat.accent .hint{color:#e0e7ff}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
+  .panel h3{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .list-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--soft);font-size:14px}
+  .list-row:last-child{border-bottom:none}
+  .list-row .meta{color:var(--muted);font-size:13px}
+  .empty{color:var(--muted);font-size:13px;padding:10px 0}
+
+  .badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600;color:#fff}
+  .pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600}
+  .p-active{background:#dcfce7;color:#166534} .p-leaving{background:#fef3c7;color:#92400e} .p-left{background:#fee2e2;color:#991b1b}
+  .yes{color:var(--ok);font-weight:600} .no{color:var(--bad);font-weight:600}
+
+  .form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;max-width:580px}
+  .form .field{margin-bottom:16px}
+  .form label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  .form input,.form select,.form textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px}
+  .form textarea{resize:vertical;min-height:62px}
+  .form .row{display:flex;gap:14px}
+  .form .row>*{flex:1}
+  .btn{background:var(--brand);color:#fff;border:none;padding:11px 20px;border-radius:9px;font-weight:600}
+  .btn:hover{background:var(--brand-dark)}
+  .btn.light{background:#fff;color:var(--text);border:1px solid var(--line)}
+  .btn.light:hover{background:var(--soft)}
+  .btn.sm{padding:7px 13px;font-size:13px}
+  .btn.danger{background:var(--bad)} .btn.danger:hover{background:#b91c1c}
+  .ok-msg{color:var(--ok);font-size:13px;margin-top:10px;font-weight:600}
+
+  .toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+  .toolbar input,.toolbar select{padding:9px 11px;border:1px solid var(--line);border-radius:9px}
+  .toolbar .spacer{flex:1}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  th,td{padding:11px 14px;text-align:left;font-size:14px;border-bottom:1px solid var(--line)}
+  th{background:var(--soft);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
+  tbody tr:hover{background:var(--soft)}
+  td.center,th.center{text-align:center}
+  .count-chip{display:inline-block;min-width:22px;text-align:center;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px;font-weight:600}
+
+  /* Leaves calendar grid */
+  .sheet-head{display:flex;gap:10px;align-items:center;background:#eef6ef;border:1px solid #cfe3d2;border-radius:10px;padding:10px 14px;margin-bottom:14px;flex-wrap:wrap;font-size:13px}
+  .sheet-head b{color:#2f6b3e}
+  .gridwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+  table.grid{min-width:max-content;border-radius:0}
+  .grid th,.grid td{border:1px solid #e5e9ef;padding:6px 6px;font-size:12px;text-transform:none;letter-spacing:0}
+  .grid th{color:#fff;text-align:center;vertical-align:middle;font-weight:700}
+  .grid th.hemp{background:#2f8f4e;text-align:left;min-width:150px}
+  .grid th.hid{background:#2f8f4e;min-width:60px}
+  .grid th.day{background:#2f8f4e;min-width:28px}
+  .grid th.he{background:#2f8f4e} .grid th.hs{background:#1aa3a3} .grid th.hw{background:#e0a800}
+  .grid th.hl{background:#5b9bd5} .grid th.ht{background:#2f8f4e}
+  .grid td{color:var(--text);text-align:center}
+  .grid td.emp{text-align:left;white-space:nowrap;font-weight:600}
+  .grid td.id{color:var(--muted)}
+  .grid td.wknd{background:#eef2f7}
+  .grid td.code{font-weight:700}
+  .c-E{color:var(--earned)} .c-SL{color:var(--sick)} .c-W{color:#b7860b} .c-LWP{color:var(--lwp)}
+  .grid td.tot{background:#f3f8f4;font-weight:600;min-width:52px}
+  .legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .legend .lg{display:flex;align-items:center;gap:6px;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+  .legend .code{font-weight:700;min-width:30px;text-align:center}
+
+  .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;align-items:center;justify-content:center;z-index:40}
+  .modal-bg.open{display:flex}
+  .modal{background:#fff;border-radius:16px;padding:26px;width:540px;max-width:92vw;max-height:88vh;overflow:auto}
+  .modal h3{font-size:18px;margin-bottom:18px}
+  .modal .close{float:right;background:none;border:none;font-size:22px;color:var(--muted);line-height:1}
+  .section-title{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:20px 0 10px}
+  .chiprow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .dchip{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);border-radius:20px;padding:5px 12px;font-size:13px}
+  .dchip button{background:none;border:none;color:var(--bad);font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login">
+  <div class="card">
+    <h1>HR Management</h1>
+    <p>Sign in to continue</p>
+    <label>Email</label>
+    <input id="loginEmail" type="email" placeholder="you@company.com" autocomplete="username">
+    <label>Password</label>
+    <input id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password">
+    <button onclick="doLogin()">Sign in</button>
+    <div id="loginErr"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="layout">
+    <aside>
+      <div class="logo">HR<span>·</span>Track</div>
+      <nav>
+        <a data-page="dashboard" class="active"><span class="ico">▦</span> Dashboard</a>
+        <a data-page="entry"><span class="ico">＋</span> Leave Entry</a>
+        <a data-page="leaves"><span class="ico">▤</span> Leaves Sheet</a>
+        <a data-page="employees"><span class="ico">☺</span> Employee Details</a>
+        <a data-page="interns"><span class="ico">✦</span> Intern Onboarding</a>
+      </nav>
+      <div class="foot">
+        <div id="whoami">Signed in</div>
+        <button onclick="backupData()">⤓ Backup data</button>
+        <button onclick="document.getElementById('restoreFile').click()">⤒ Restore backup</button>
+        <input type="file" id="restoreFile" accept="application/json" style="display:none" onchange="restoreData(event)">
+        <button onclick="logout()">Sign out</button>
+      </div>
+    </aside>
+
+    <main>
+      <!-- Dashboard -->
+      <section id="page-dashboard" class="page active">
+        <h2>Dashboard</h2>
+        <div class="sub" id="todayLabel"></div>
+        <div class="cards" id="statCards"></div>
+        <div class="grid2">
+          <div class="panel"><h3>🎂 Upcoming birthdays this month</h3><div id="birthdayList"></div></div>
+          <div class="panel"><h3>🎉 Work anniversaries this month</h3><div id="anniversaryList"></div></div>
+        </div>
+        <div style="height:20px"></div>
+        <div class="panel"><h3>🗓️ Out / remote today</h3><div id="todayOut"></div></div>
+      </section>
+
+      <!-- Leave Entry -->
+      <section id="page-entry" class="page">
+        <h2>Leave Entry</h2>
+        <div class="sub">Record earned leave, sick leave, work-from-home or leave without pay — full day or half day.</div>
+        <div class="form">
+          <div class="field"><label>Employee</label><select id="e_emp"></select></div>
+          <div class="row">
+            <div class="field"><label>Type</label>
+              <select id="e_type">
+                <option value="Earned Leave">Earned Leave</option>
+                <option value="Sick Leave">Sick Leave</option>
+                <option value="Work From Home">Work From Home</option>
+                <option value="Leave without Pay">Leave without Pay</option>
+              </select>
+            </div>
+            <div class="field"><label>Day portion</label>
+              <select id="e_portion">
+                <option value="Full Day">Full Day</option>
+                <option value="First Half">First Half (Morning)</option>
+                <option value="Second Half">Second Half (Afternoon)</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="field"><label>From date</label><input id="e_from" type="date"></div>
+            <div class="field"><label>To date <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="e_to" type="date"></div>
+          </div>
+          <div class="field"><label>Note <span style="font-weight:400;color:var(--muted)">(optional)</span></label><textarea id="e_note" placeholder="Reason / details"></textarea></div>
+          <button class="btn" onclick="saveLeave()">Save entry</button>
+          <div id="e_msg" class="ok-msg"></div>
+        </div>
+      </section>
+
+      <!-- Leaves Sheet -->
+      <section id="page-leaves" class="page">
+        <h2>Leaves Sheet</h2>
+        <div class="sub">Monthly attendance grid. Codes mark each day; totals sum on the right.</div>
+        <div class="toolbar">
+          <button class="btn light sm" onclick="shiftMonth(-1)">‹ Prev</button>
+          <select id="f_year" onchange="renderLeaves()"></select>
+          <select id="f_month" onchange="renderLeaves()"></select>
+          <button class="btn light sm" onclick="shiftMonth(1)">Next ›</button>
+          <select id="f_dept" onchange="renderLeaves()"></select>
+          <input id="f_search" placeholder="Search name / ID" oninput="renderLeaves()">
+          <div class="spacer"></div>
+          <button class="btn light sm" onclick="exportSheetCSV()">⤓ Export CSV</button>
+        </div>
+        <div class="sheet-head" id="sheetHead"></div>
+        <div class="gridwrap"><table class="grid"><thead id="gridHead"></thead><tbody id="gridBody"></tbody></table></div>
+        <div class="legend" id="legend"></div>
+      </section>
+
+      <!-- Employees -->
+      <section id="page-employees" class="page">
+        <h2>Employee Details</h2>
+        <div class="sub">Master list. Monthly leave counts are pulled from the Leaves Sheet automatically.</div>
+        <div class="toolbar">
+          <input id="emp_search" placeholder="Search name / ID" oninput="renderEmployees()">
+          <select id="emp_deptfilter" onchange="renderEmployees()"></select>
+          <div class="spacer"></div>
+          <button class="btn light sm" onclick="openDeptModal()">⚙ Departments</button>
+          <button class="btn sm" onclick="openEmpModal()">＋ Add employee</button>
+        </div>
+        <div class="sheet-head" style="background:#eef2ff;border-color:#c7d2fe">
+          <span><b>Leave allowance (applies to all employees)</b></span>
+          <span>Earned Leave: <input id="al_el" type="number" min="0" style="width:64px;padding:5px 7px;border:1px solid var(--line);border-radius:7px"></span>
+          <span>Sick Leave: <input id="al_sick" type="number" min="0" style="width:64px;padding:5px 7px;border:1px solid var(--line);border-radius:7px"></span>
+          <span>Password: <input id="al_pass" type="password" placeholder="required" style="width:120px;padding:5px 7px;border:1px solid var(--line);border-radius:7px"></span>
+          <button class="btn sm" onclick="saveAllowances()">Save</button>
+          <span id="al_msg" style="font-weight:600"></span>
+        </div>
+        <table>
+          <thead><tr>
+            <th>Emp ID</th><th>Name</th><th>Department</th><th>Join date</th>
+            <th>Laptop #</th><th>Status</th><th class="center">Laptop submitted</th>
+            <th class="center">Bond signed</th><th class="center">Extra EL</th><th class="center">Total leaves taken</th><th></th>
+          </tr></thead>
+          <tbody id="empBody"></tbody>
+        </table>
+      </section>
+
+      <!-- Interns -->
+      <section id="page-interns" class="page">
+        <h2>Intern Onboarding</h2>
+        <div class="sub">Interns, daily attendance (with half-day / leave / sick), monthly attendance and per-session performance.</div>
+        <div class="toolbar"><div class="spacer"></div><button class="btn sm" onclick="openInternModal()">＋ Add intern</button></div>
+        <div id="internList"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- Employee modal -->
+<div class="modal-bg" id="empModal">
+  <div class="modal">
+    <button class="close" onclick="closeModal('empModal')">×</button>
+    <h3 id="empModalTitle">Add employee</h3>
+    <input type="hidden" id="m_emp_id_orig">
+    <div class="form" style="border:none;padding:0;max-width:none">
+      <div class="row">
+        <div class="field"><label>Employee ID</label><input id="m_emp_id"></div>
+        <div class="field"><label>Full name</label><input id="m_emp_name"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Date of birth</label><input id="m_emp_dob" type="date"></div>
+        <div class="field"><label>Join date</label><input id="m_emp_join" type="date"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Department</label><select id="m_emp_dept"></select></div>
+        <div class="field"><label>Manager</label><input id="m_emp_mgr"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Laptop number</label><input id="m_emp_laptop"></div>
+        <div class="field"><label>Status</label><select id="m_emp_status"><option>Active</option><option>Leaving</option><option>Left</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Laptop submitted</label><select id="m_emp_lapsub"><option value="false">No</option><option value="true">Yes</option></select></div>
+        <div class="field"><label>Bond signed</label><select id="m_emp_bond"><option value="false">No</option><option value="true">Yes</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Extra earned leaves <span style="font-weight:400;color:var(--muted)">(added to this employee's allowance)</span></label><input id="m_emp_extra" type="number" min="0" value="0"></div>
+        <div class="field"></div>
+      </div>
+      <button class="btn" onclick="saveEmployee()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Department modal -->
+<div class="modal-bg" id="deptModal">
+  <div class="modal">
+    <button class="close" onclick="closeModal('deptModal')">×</button>
+    <h3>Manage departments</h3>
+    <div class="chiprow" id="deptChips"></div>
+    <div class="row" style="display:flex;gap:10px;margin-top:10px">
+      <input id="newDept" placeholder="New department name" style="flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:9px">
+      <button class="btn sm" onclick="addDept()">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- Intern modal -->
+<div class="modal-bg" id="internModal">
+  <div class="modal">
+    <button class="close" onclick="closeModal('internModal')">×</button>
+    <h3 id="internModalTitle">Intern</h3>
+    <input type="hidden" id="m_int_id_orig">
+    <div class="form" style="border:none;padding:0;max-width:none">
+      <div class="row">
+        <div class="field"><label>Intern ID</label><input id="m_int_id"></div>
+        <div class="field"><label>Full name</label><input id="m_int_name"></div>
+      </div>
+      <div class="field"><label>Join date</label><input id="m_int_join" type="date"></div>
+
+      <div class="section-title">Mark attendance</div>
+      <div class="row">
+        <div class="field"><label>Date</label><input id="m_int_attdate" type="date"></div>
+        <div class="field"><label>Status</label>
+          <select id="m_int_attstatus">
+            <option>Present</option><option>First Half</option><option>Second Half</option>
+            <option>Absent</option><option>Sick Leave</option><option>Leave</option>
+          </select>
+        </div>
+        <div class="field" style="flex:0 0 auto;display:flex;align-items:flex-end"><button class="btn light sm" onclick="addAttendance()">Add</button></div>
+      </div>
+      <div id="attPreview" style="font-size:13px;color:var(--muted)"></div>
+
+      <div class="section-title">Add performance entry</div>
+      <div class="row">
+        <div class="field"><label>Rating (1–5)</label><select id="m_int_rating"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></div>
+        <div class="field" style="flex:2"><label>Description</label><input id="m_int_perfdesc" placeholder="Session feedback"></div>
+        <div class="field" style="flex:0 0 auto;display:flex;align-items:flex-end"><button class="btn light sm" onclick="addPerf()">Add</button></div>
+      </div>
+      <div id="perfPreview" style="font-size:13px;color:var(--muted)"></div>
+
+      <div style="margin-top:20px"><button class="btn" onclick="saveIntern()">Save intern</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   CONFIG  —  edit these
+   ===================================================================== */
+const CONFIG = {
+  AUTH_EMAIL: "hr@company.com",    // replace with the email you send me
+  AUTH_PASSWORD: "changeme",       // replace with the password you send me
+  SUPABASE_URL: "",                // fill in Phase 3
+  SUPABASE_ANON_KEY: ""            // fill in Phase 3
+};
+
+/* Leave types -> codes (matches the reference sheet) */
+const LEAVE_TYPES = {
+  "Earned Leave":     {base:"E",   cls:"c-E"},
+  "Sick Leave":       {base:"SL",  cls:"c-SL"},
+  "Work From Home":   {base:"W",   cls:"c-W"},
+  "Leave without Pay":{base:"LWP", cls:"c-LWP"}
+};
+function codeOf(rec){
+  const b=LEAVE_TYPES[rec.type].base;
+  const s=rec.portion==="First Half"?"1":rec.portion==="Second Half"?"2":"";
+  return b+s;
+}
+function dayValue(rec){ return rec.portion==="Full Day"?1:0.5; }
+
+/* =====================================================================
+   DATA LAYER (Phase 1: browser localStorage; swap to Supabase in Phase 3)
+   ===================================================================== */
+const FRESH = {
+  settings:{earnedAllowance:15, sickAllowance:5},
+  departments:["Engineering","Design","HR","Sales","Marketing","Finance"],
+  employees:[], leaves:[], interns:[]
+};
+const DB = {
+  load(){ const raw=localStorage.getItem("hrdata3"); if(raw){try{return JSON.parse(raw);}catch(e){}} return structuredClone(FRESH); },
+  save(d){ localStorage.setItem("hrdata3", JSON.stringify(d)); }
+};
+
+const SAMPLE = {
+  settings:{earnedAllowance:15, sickAllowance:5},
+  departments:["Engineering","Design","HR","Sales","Marketing","Finance"],
+  employees:[
+    {employeeId:"EMP001",name:"Aarav Sharma",dateOfBirth:"1992-12-30",joinDate:"2021-12-01",department:"Engineering",manager:"Priya Nair",laptopNumber:"LAP-1001",status:"Active",laptopSubmitted:false,bondSigned:true},
+    {employeeId:"EMP002",name:"Diya Patel",dateOfBirth:"1995-12-15",joinDate:"2023-03-10",department:"Design",manager:"Rohan Das",laptopNumber:"LAP-1002",status:"Active",laptopSubmitted:false,bondSigned:true},
+    {employeeId:"EMP003",name:"Kabir Singh",dateOfBirth:"1990-05-22",joinDate:"2020-12-20",department:"Engineering",manager:"Priya Nair",laptopNumber:"LAP-1003",status:"Active",laptopSubmitted:false,bondSigned:false},
+    {employeeId:"EMP004",name:"Ananya Rao",dateOfBirth:"1998-12-05",joinDate:"2024-07-01",department:"HR",manager:"Meera Iyer",laptopNumber:"LAP-1004",status:"Active",laptopSubmitted:false,bondSigned:true},
+    {employeeId:"EMP005",name:"Vihaan Gupta",dateOfBirth:"1993-08-11",joinDate:"2022-12-29",department:"Sales",manager:"Rohan Das",laptopNumber:"LAP-1005",status:"Leaving",laptopSubmitted:false,bondSigned:true},
+    {employeeId:"EMP006",name:"Ishita Joshi",dateOfBirth:"1996-11-02",joinDate:"2023-01-15",department:"Marketing",manager:"Meera Iyer",laptopNumber:"LAP-1006",status:"Active",laptopSubmitted:false,bondSigned:true},
+    {employeeId:"EMP007",name:"Arjun Mehta",dateOfBirth:"1991-04-18",joinDate:"2019-09-09",department:"Engineering",manager:"Priya Nair",laptopNumber:"LAP-1007",status:"Left",laptopSubmitted:true,bondSigned:true},
+    {employeeId:"EMP008",name:"Saanvi Reddy",dateOfBirth:"1999-12-24",joinDate:"2025-02-20",department:"Finance",manager:"Meera Iyer",laptopNumber:"LAP-1008",status:"Active",laptopSubmitted:false,bondSigned:false}
+  ],
+  leaves:[
+    {id:"L1",employeeId:"EMP001",date:"2026-12-29",type:"Work From Home",portion:"Full Day",note:"Remote day"},
+    {id:"L2",employeeId:"EMP002",date:"2026-12-29",type:"Sick Leave",portion:"Full Day",note:"Fever"},
+    {id:"L3",employeeId:"EMP003",date:"2026-12-29",type:"Earned Leave",portion:"First Half",note:"Appointment"},
+    {id:"L4",employeeId:"EMP001",date:"2026-12-10",type:"Earned Leave",portion:"Full Day",note:""},
+    {id:"L5",employeeId:"EMP004",date:"2026-12-12",type:"Leave without Pay",portion:"Full Day",note:"Personal"},
+    {id:"L6",employeeId:"EMP002",date:"2026-12-18",type:"Work From Home",portion:"Full Day",note:""},
+    {id:"L7",employeeId:"EMP006",date:"2026-12-22",type:"Sick Leave",portion:"Second Half",note:""},
+    {id:"L8",employeeId:"EMP003",date:"2026-12-08",type:"Earned Leave",portion:"Full Day",note:""},
+    {id:"L9",employeeId:"EMP005",date:"2026-12-29",type:"Leave without Pay",portion:"Full Day",note:"Notice period"}
+  ],
+  interns:[
+    {internId:"INT01",name:"Nikhil Verma",joinDate:"2026-12-01",
+      attendance:[{date:"2026-12-24",status:"Present"},{date:"2026-12-26",status:"Present"},{date:"2026-12-27",status:"First Half"},{date:"2026-12-28",status:"Sick Leave"}],
+      performance:[{date:"2026-12-15",rating:4,description:"Strong grasp of fundamentals, needs more speed."},{date:"2026-12-22",rating:5,description:"Excellent progress on the assigned module."}]},
+    {internId:"INT02",name:"Tara Menon",joinDate:"2026-12-08",
+      attendance:[{date:"2026-12-26",status:"Present"},{date:"2026-12-27",status:"Present"},{date:"2026-12-28",status:"Leave"}],
+      performance:[{date:"2026-12-20",rating:3,description:"Good attitude, still ramping up on the codebase."}]}
+  ]
+};
+
+let data=null;
+
+/* =====================================================================
+   AUTH
+   ===================================================================== */
+function doLogin(){
+  const email=document.getElementById("loginEmail").value.trim();
+  const pass=document.getElementById("loginPass").value;
+  if(email.toLowerCase()===CONFIG.AUTH_EMAIL.toLowerCase() && pass===CONFIG.AUTH_PASSWORD){
+    sessionStorage.setItem("hr_auth","1"); sessionStorage.setItem("hr_user",email); startApp(email);
+  }else{ document.getElementById("loginErr").textContent="Incorrect email or password."; }
+}
+function logout(){ sessionStorage.removeItem("hr_auth"); location.reload(); }
+function startApp(email){
+  document.getElementById("login").style.display="none";
+  document.getElementById("app").style.display="block";
+  document.getElementById("whoami").textContent=email||sessionStorage.getItem("hr_user")||"Signed in";
+  data=DB.load();
+  if(!data.departments) data.departments=[...SAMPLE.departments];
+  if(!data.settings) data.settings={earnedAllowance:15, sickAllowance:5};
+  initFilters(); renderAll();
+}
+
+/* NAV */
+document.querySelectorAll("nav a").forEach(a=>{
+  a.onclick=()=>{
+    document.querySelectorAll("nav a").forEach(x=>x.classList.remove("active")); a.classList.add("active");
+    document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+    document.getElementById("page-"+a.dataset.page).classList.add("active");
+  };
+});
+
+/* HELPERS */
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const WD=["Su","M","Tu","W","Th","F","Sa"];
+function today(){ return new Date(); }
+function iso(d){ return d.toISOString().slice(0,10); }
+function fmtDate(s){ if(!s)return""; const d=new Date(s+"T00:00:00"); return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}); }
+function fmtDMY(d){ return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}); }
+function empName(id){ const e=data.employees.find(e=>e.employeeId===id); return e?e.name:id; }
+function monthLeaveCount(empId,y,m){ return data.leaves.filter(l=>l.employeeId===empId && new Date(l.date).getFullYear()===y && new Date(l.date).getMonth()===m).reduce((s,l)=>s+dayValue(l),0); }
+function overallTaken(empId,type){ return data.leaves.filter(l=>l.employeeId===empId && l.type===type).reduce((s,l)=>s+dayValue(l),0); }
+function appliedInYear(empId,type,year){ return data.leaves.filter(l=>l.employeeId===empId && l.type===type && new Date(l.date).getFullYear()===year).reduce((s,l)=>s+dayValue(l),0); }
+function minLeaveYear(){ let min=null; data.leaves.forEach(l=>{const y=new Date(l.date).getFullYear(); if(min===null||y<min)min=y;}); return min; }
+/* Earned Leave carries forward: leftover EL at end of previous year is added on top of the fixed allowance. Sick leave does not carry. */
+function empExtra(empId){ const e=data.employees.find(x=>x.employeeId===empId); return e&&e.extraLeaves?Number(e.extraLeaves):0; }
+function elCarryForward(empId,year){
+  const floor=minLeaveYear();
+  if(floor===null||year<=floor) return 0;
+  const prevAvail=data.settings.earnedAllowance + empExtra(empId) + elCarryForward(empId,year-1);
+  const prevApplied=appliedInYear(empId,"Earned Leave",year-1);
+  return Math.max(0, prevAvail-prevApplied);
+}
+function elAvailable(empId,year){ return data.settings.earnedAllowance + empExtra(empId) + elCarryForward(empId,year); }
+function num(n){ return n%1===0?String(n):n.toFixed(1); }
+
+/* RENDER ALL */
+function renderAll(){ renderDashboard(); renderEmpSelect(); renderDeptFilters(); renderLeaves(); renderEmployees(); renderInterns(); }
+
+/* DASHBOARD */
+function renderDashboard(){
+  const t=today(), y=t.getFullYear(), m=t.getMonth(), dstr=iso(t);
+  document.getElementById("todayLabel").textContent=t.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  const active=data.employees.filter(e=>e.status!=="Left");
+  const todays=data.leaves.filter(l=>l.date===dstr);
+  const outIds=new Set(todays.map(l=>l.employeeId));
+  const inOffice=active.filter(e=>!outIds.has(e.employeeId)).length;
+  const cnt=tp=>todays.filter(l=>l.type===tp).length;
+  document.getElementById("statCards").innerHTML=`
+    <div class="stat accent"><div class="label">Total employees</div><div class="num">${active.length}</div><div class="hint">active on roll</div></div>
+    <div class="stat"><div class="label">In office today</div><div class="num">${inOffice}</div><div class="hint">present at workplace</div></div>
+    <div class="stat"><div class="label">Earned / unpaid leave</div><div class="num">${cnt("Earned Leave")+cnt("Leave without Pay")}</div><div class="hint">today</div></div>
+    <div class="stat"><div class="label">Sick leave</div><div class="num">${cnt("Sick Leave")}</div><div class="hint">today</div></div>
+    <div class="stat"><div class="label">Work from home</div><div class="num">${cnt("Work From Home")}</div><div class="hint">today</div></div>`;
+  const bdays=active.filter(e=>e.dateOfBirth && new Date(e.dateOfBirth).getMonth()===m && new Date(e.dateOfBirth).getDate()>=t.getDate()).sort((a,b)=>new Date(a.dateOfBirth).getDate()-new Date(b.dateOfBirth).getDate());
+  document.getElementById("birthdayList").innerHTML=bdays.length?bdays.map(e=>{const d=new Date(e.dateOfBirth);return `<div class="list-row"><span>${e.name} <span class="meta">· ${e.department}</span></span><span class="meta">${d.getDate()} ${MONTHS[m].slice(0,3)}</span></div>`;}).join(""):`<div class="empty">No birthdays this month.</div>`;
+  const annivs=active.filter(e=>e.joinDate && new Date(e.joinDate).getMonth()===m && new Date(e.joinDate).getDate()>=t.getDate()).sort((a,b)=>new Date(a.joinDate).getDate()-new Date(b.joinDate).getDate());
+  document.getElementById("anniversaryList").innerHTML=annivs.length?annivs.map(e=>{const d=new Date(e.joinDate);const yr=y-d.getFullYear();return `<div class="list-row"><span>${e.name} <span class="meta">· ${e.department}</span></span><span class="meta">${yr} yr${yr!==1?"s":""} · ${d.getDate()} ${MONTHS[m].slice(0,3)}</span></div>`;}).join(""):`<div class="empty">No work anniversaries this month.</div>`;
+  document.getElementById("todayOut").innerHTML=todays.length?todays.map(l=>`<div class="list-row"><span>${empName(l.employeeId)} <span class="meta">· ${l.employeeId}</span></span><span><span class="badge" style="background:${l.type==='Sick Leave'?'var(--sick)':l.type==='Work From Home'?'var(--wfh)':l.type==='Earned Leave'?'var(--earned)':'var(--lwp)'}">${l.type}${l.portion!=='Full Day'?' ('+l.portion+')':''}</span></span></div>`).join(""):`<div class="empty">Everyone is in today. 🎉</div>`;
+}
+
+/* LEAVE ENTRY */
+function renderEmpSelect(){
+  document.getElementById("e_emp").innerHTML=data.employees.filter(e=>e.status!=="Left").map(e=>`<option value="${e.employeeId}">${e.name} (${e.employeeId})</option>`).join("");
+  document.getElementById("e_from").value=iso(today());
+}
+function leaveMsg(text,ok){
+  const el=document.getElementById("e_msg");
+  el.textContent=text; el.style.color=ok?"var(--ok)":"var(--bad)";
+}
+function saveLeave(){
+  const emp=document.getElementById("e_emp").value, type=document.getElementById("e_type").value, portion=document.getElementById("e_portion").value;
+  const from=document.getElementById("e_from").value, to=document.getElementById("e_to").value, note=document.getElementById("e_note").value.trim();
+  if(!emp||!from){ leaveMsg("Select an employee and a from-date.",false); return; }
+  const end=to&&to>=from?to:from;
+
+  // list of dates in the range
+  const dates=[]; let d=new Date(from), last=new Date(end);
+  while(d<=last){ dates.push(iso(d)); d.setDate(d.getDate()+1); }
+
+  // 1) duplicate / overlap check (same date, same or full-day portion)
+  const clashes=dates.filter(ds=>{
+    const existing=data.leaves.filter(l=>l.employeeId===emp && l.date===ds);
+    return existing.some(l=> l.portion==="Full Day" || portion==="Full Day" || l.portion===portion);
+  });
+  if(clashes.length){
+    leaveMsg(`${empName(emp)} already has leave on ${clashes.map(fmtDate).join(", ")}. Not applied.`,false);
+    return;
+  }
+
+  // 2) allowance check (Earned Leave and Sick Leave only)
+  if(type==="Earned Leave" || type==="Sick Leave"){
+    const perDay = portion==="Full Day"?1:0.5;
+    const reqByYear={};
+    dates.forEach(ds=>{ const yr=new Date(ds).getFullYear(); reqByYear[yr]=(reqByYear[yr]||0)+perDay; });
+    for(const yr in reqByYear){
+      const applied=appliedInYear(emp,type,Number(yr));
+      const allowance = type==="Earned Leave"?elAvailable(emp,Number(yr)):data.settings.sickAllowance;
+      const left=allowance-applied;
+      if(reqByYear[yr]>left){
+        leaveMsg(`${empName(emp)} has only ${num(left)} ${type} day(s) left in ${yr}, but you're applying ${num(reqByYear[yr])}. Not applied.`,false);
+        return;
+      }
+    }
+  }
+
+  // passed checks -> apply
+  dates.forEach((ds,n)=>{ data.leaves.push({id:"L"+Date.now()+"_"+n,employeeId:emp,date:ds,type,portion,note}); });
+  DB.save(data);
+  leaveMsg(`Saved ${dates.length} day(s) of ${type} (${portion}) for ${empName(emp)}.`,true);
+  document.getElementById("e_note").value=""; document.getElementById("e_to").value="";
+  renderAll(); setTimeout(()=>leaveMsg("",true),4000);
+}
+
+/* LEAVES SHEET (calendar grid) */
+function initFilters(){
+  const ys=document.getElementById("f_year"); const cy=today().getFullYear();
+  let opts=""; for(let y=cy-2;y<=cy+15;y++) opts+=`<option value="${y}">${y}</option>`;
+  ys.innerHTML=opts; ys.value=cy;
+  document.getElementById("f_month").innerHTML=MONTHS.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
+  document.getElementById("f_month").value=today().getMonth();
+}
+function shiftMonth(delta){
+  const ys=document.getElementById("f_year"), ms=document.getElementById("f_month");
+  let y=+ys.value, m=+ms.value+delta;
+  if(m<0){m=11;y--;} if(m>11){m=0;y++;}
+  if([...ys.options].some(o=>+o.value===y)) ys.value=y;
+  ms.value=m; renderLeaves();
+}
+function renderDeptFilters(){
+  const opts=`<option value="">All departments</option>`+data.departments.map(d=>`<option>${d}</option>`).join("");
+  document.getElementById("f_dept").innerHTML=opts;
+  document.getElementById("emp_deptfilter").innerHTML=opts;
+}
+function sheetEmployees(){
+  const dept=document.getElementById("f_dept").value, q=document.getElementById("f_search").value.toLowerCase();
+  return data.employees.filter(e=>e.status!=="Left")
+    .filter(e=>!dept||e.department===dept)
+    .filter(e=>!q||(e.name+e.employeeId).toLowerCase().includes(q));
+}
+function renderLeaves(){
+  const y=+document.getElementById("f_year").value, m=+document.getElementById("f_month").value;
+  const days=new Date(y,m+1,0).getDate();
+  const start=new Date(y,m,1), end=new Date(y,m,days);
+  document.getElementById("sheetHead").innerHTML=`<span><b>Year:</b> ${y}</span><span><b>Month:</b> ${MONTHS[m]}</span><span><b>Start Date:</b> ${fmtDMY(start)}</span><span><b>End Date:</b> ${fmtDMY(end)}</span>`;
+
+  let head=`<tr><th class="hid">EMP_ID</th><th class="hemp">Employee</th>`;
+  for(let d=1;d<=days;d++){ const wd=new Date(y,m,d).getDay(); head+=`<th class="day">${d}<br>${WD[wd]}</th>`; }
+  head+=`<th class="he">Earned Leave<br><span style="font-weight:400;font-size:10px">applied</span></th><th class="he">Total Earned Leave<br><span style="font-weight:400;font-size:10px">remaining (incl. c/f)</span></th><th class="hs">Sick Leave<br><span style="font-weight:400;font-size:10px">applied</span></th><th class="hs">Total Sick Leave<br><span style="font-weight:400;font-size:10px">left of ${data.settings.sickAllowance}</span></th><th class="hw">Work from Home</th><th class="hl">Leave without Pay</th><th class="ht">Total Absence</th></tr>`;
+  document.getElementById("gridHead").innerHTML=head;
+
+  const emps=sheetEmployees();
+  let body="";
+  emps.forEach(e=>{
+    const recs=data.leaves.filter(l=>l.employeeId===e.employeeId && new Date(l.date).getFullYear()===y && new Date(l.date).getMonth()===m);
+    let tE=0,tS=0,tW=0,tL=0;
+    let cells="";
+    for(let d=1;d<=days;d++){
+      const wd=new Date(y,m,d).getDay(); const wknd=(wd===0||wd===6)?" wknd":"";
+      const dstr=iso(new Date(y,m,d));
+      const dayRecs=recs.filter(r=>r.date===dstr);
+      if(dayRecs.length){
+        const codes=dayRecs.map(r=>`<span class="${LEAVE_TYPES[r.type].cls}">${codeOf(r)}</span>`).join("/");
+        cells+=`<td class="code${wknd}">${codes}</td>`;
+      }else{ cells+=`<td class="${wknd.trim()}">${wknd?"":""}</td>`; }
+    }
+    recs.forEach(r=>{ const v=dayValue(r); if(r.type==="Earned Leave")tE+=v; else if(r.type==="Sick Leave")tS+=v; else if(r.type==="Work From Home")tW+=v; else tL+=v; });
+    const total=tE+tS+tL; // WFH not counted as absence
+    // remaining balance = (fixed allowance + carry-forward) - applied this year
+    const yE=appliedInYear(e.employeeId,"Earned Leave",y), yS=appliedInYear(e.employeeId,"Sick Leave",y);
+    const carry=elCarryForward(e.employeeId,y); const extra=empExtra(e.employeeId);
+    const elLeft=data.settings.earnedAllowance+extra+carry-yE, skLeft=data.settings.sickAllowance-yS;
+    const dash=n=>n?num(n):"-";
+    const elNote=[extra?`+${num(extra)} extra`:'',carry?`+${num(carry)} c/f`:''].filter(Boolean).join(', ');
+    const elLeftCell=`<td class="tot" style="color:${elLeft<0?'var(--bad)':'var(--earned)'}" title="Fixed ${data.settings.earnedAllowance}${extra?(' + extra '+num(extra)):''}${carry?(' + carry-forward '+num(carry)):''} − applied ${num(yE)}">${num(elLeft)}${elNote?`<br><span style="font-weight:400;font-size:10px;color:var(--muted)">incl. ${elNote}</span>`:''}</td>`;
+    const skLeftCell=`<td class="tot" style="color:${skLeft<0?'var(--bad)':'var(--earned)'}">${num(skLeft)}</td>`;
+    body+=`<tr><td class="id">${e.employeeId}</td><td class="emp">${e.name}</td>${cells}<td class="tot">${dash(tE)}</td>${elLeftCell}<td class="tot">${dash(tS)}</td>${skLeftCell}<td class="tot">${dash(tW)}</td><td class="tot">${dash(tL)}</td><td class="tot">${dash(total)}</td></tr>`;
+  });
+  document.getElementById("gridBody").innerHTML=body||`<tr><td colspan="99" class="empty" style="text-align:center;padding:20px">No employees for this filter.</td></tr>`;
+
+  document.getElementById("legend").innerHTML=[
+    ["E","Earned Leave (Full)","c-E"],["E1","Earned Leave (Morning)","c-E"],["E2","Earned Leave (Afternoon)","c-E"],
+    ["SL","Sick Leave (Full)","c-SL"],["SL1","Sick (Morning)","c-SL"],["SL2","Sick (Afternoon)","c-SL"],
+    ["W","Work From Home","c-W"],["W1","WFH (Morning)","c-W"],["W2","WFH (Afternoon)","c-W"],
+    ["LWP","Leave without Pay","c-LWP"]
+  ].map(([c,l,cls])=>`<div class="lg"><span class="code ${cls}">${c}</span> ${l}</div>`).join("");
+}
+function exportSheetCSV(){
+  const y=+document.getElementById("f_year").value, m=+document.getElementById("f_month").value;
+  const days=new Date(y,m+1,0).getDate();
+  let head=["EMP_ID","Employee"]; for(let d=1;d<=days;d++)head.push(d+" "+WD[new Date(y,m,d).getDay()]);
+  head=head.concat(["Earned Leave (applied)","Carry Forward (EL)","Total Earned Leave (left)","Sick Leave (applied)","Total Sick Leave (left)","Work from Home","Leave without Pay","Total Absence"]);
+  const rows=[head.join(",")];
+  sheetEmployees().forEach(e=>{
+    const recs=data.leaves.filter(l=>l.employeeId===e.employeeId && new Date(l.date).getFullYear()===y && new Date(l.date).getMonth()===m);
+    let tE=0,tS=0,tW=0,tL=0; const row=[e.employeeId,`"${e.name}"`];
+    for(let d=1;d<=days;d++){ const dstr=iso(new Date(y,m,d)); const r=recs.filter(x=>x.date===dstr).map(codeOf).join("/"); row.push(r||""); }
+    recs.forEach(r=>{const v=dayValue(r); if(r.type==="Earned Leave")tE+=v;else if(r.type==="Sick Leave")tS+=v;else if(r.type==="Work From Home")tW+=v;else tL+=v;});
+    const yE=appliedInYear(e.employeeId,"Earned Leave",y), yS=appliedInYear(e.employeeId,"Sick Leave",y);
+    const carry=elCarryForward(e.employeeId,y);
+    row.push(tE,num(carry),data.settings.earnedAllowance+empExtra(e.employeeId)+carry-yE,tS,data.settings.sickAllowance-yS,tW,tL,tE+tS+tL); rows.push(row.join(","));
+  });
+  const blob=new Blob([rows.join("\n")],{type:"text/csv"}); const url=URL.createObjectURL(blob);
+  const a=document.createElement("a"); a.href=url; a.download=`leaves-${MONTHS[m]}-${y}.csv`; a.click(); URL.revokeObjectURL(url);
+}
+
+/* EMPLOYEES */
+function balanceCell(taken,allowance){
+  const left=allowance-taken;
+  const col=left<0?"var(--bad)":"var(--ok)";
+  return `<span style="font-weight:600">${num(taken)}</span> taken<br><span style="font-size:12px;color:${col}">${num(left)} of ${allowance} left</span>`;
+}
+function renderEmployees(){
+  const q=document.getElementById("emp_search").value.toLowerCase();
+  const dept=document.getElementById("emp_deptfilter").value;
+  document.getElementById("al_el").value=data.settings.earnedAllowance;
+  document.getElementById("al_sick").value=data.settings.sickAllowance;
+  let rows=data.employees.filter(e=>!q||(e.name+e.employeeId).toLowerCase().includes(q)).filter(e=>!dept||e.department===dept);
+  const pill={Active:"p-active",Leaving:"p-leaving",Left:"p-left"};
+  document.getElementById("empBody").innerHTML=rows.map(e=>{
+    const leaving=e.status!=="Active";
+    const elT=overallTaken(e.employeeId,"Earned Leave"), skT=overallTaken(e.employeeId,"Sick Leave");
+    const unpaid=overallTaken(e.employeeId,"Leave without Pay");
+    const totalTaken=elT+skT+unpaid;
+    return `<tr>
+      <td>${e.employeeId}</td><td>${e.name}</td><td>${e.department||"—"}</td><td>${fmtDate(e.joinDate)}</td>
+      <td>${e.laptopNumber||"—"}</td><td><span class="pill ${pill[e.status]}">${e.status}</span></td>
+      <td class="center">${leaving?(e.laptopSubmitted?'<span class="yes">✔ Yes</span>':'<span class="no">✘ No</span>'):'<span class="meta">—</span>'}</td>
+      <td class="center">${e.bondSigned?'<span class="yes">✔ Yes</span>':'<span class="no">✘ No</span>'}</td>
+      <td class="center">${e.extraLeaves?`<span class="count-chip">+${num(e.extraLeaves)}</span>`:'<span class="meta">—</span>'}</td>
+      <td class="center"><span class="count-chip">${num(totalTaken)}</span></td>
+      <td><button class="btn light sm" onclick="openEmpModal('${e.employeeId}')">Edit</button></td>
+    </tr>`;
+  }).join("")||`<tr><td colspan="11" class="empty" style="text-align:center">No employees.</td></tr>`;
+}
+function saveAllowances(){
+  const msg=document.getElementById("al_msg");
+  const el=parseFloat(document.getElementById("al_el").value), sk=parseFloat(document.getElementById("al_sick").value);
+  const pass=document.getElementById("al_pass").value;
+  if(pass!==CONFIG.AUTH_PASSWORD){ msg.style.color="var(--bad)"; msg.textContent="Wrong password — allowance not changed."; return; }
+  if(isNaN(el)||isNaN(sk)||el<0||sk<0){ msg.style.color="var(--bad)"; msg.textContent="Enter valid allowance numbers."; return; }
+  data.settings.earnedAllowance=el; data.settings.sickAllowance=sk; DB.save(data);
+  document.getElementById("al_pass").value="";
+  msg.style.color="var(--ok)"; msg.textContent="Saved ✓"; renderEmployees(); renderLeaves();
+  setTimeout(()=>{if(msg)msg.textContent="";},2500);
+}
+function fillDeptSelect(sel,val){ sel.innerHTML=data.departments.map(d=>`<option${d===val?" selected":""}>${d}</option>`).join(""); }
+function openEmpModal(id){
+  const e=id?data.employees.find(x=>x.employeeId===id):null;
+  document.getElementById("empModalTitle").textContent=e?"Edit employee":"Add employee";
+  document.getElementById("m_emp_id_orig").value=id||"";
+  const set=(f,v)=>document.getElementById(f).value=v;
+  set("m_emp_id",e?e.employeeId:""); set("m_emp_name",e?e.name:"");
+  set("m_emp_dob",e?e.dateOfBirth:""); set("m_emp_join",e?e.joinDate:"");
+  fillDeptSelect(document.getElementById("m_emp_dept"), e?e.department:data.departments[0]);
+  set("m_emp_mgr",e?e.manager:""); set("m_emp_laptop",e?e.laptopNumber:"");
+  set("m_emp_status",e?e.status:"Active"); set("m_emp_lapsub",e?String(e.laptopSubmitted):"false"); set("m_emp_bond",e?String(e.bondSigned):"false");
+  set("m_emp_extra",e&&e.extraLeaves?e.extraLeaves:0);
+  document.getElementById("empModal").classList.add("open");
+}
+function saveEmployee(){
+  const orig=document.getElementById("m_emp_id_orig").value; const g=f=>document.getElementById(f).value.trim();
+  const rec={employeeId:g("m_emp_id"),name:g("m_emp_name"),dateOfBirth:g("m_emp_dob"),joinDate:g("m_emp_join"),
+    department:g("m_emp_dept"),manager:g("m_emp_mgr"),laptopNumber:g("m_emp_laptop"),status:g("m_emp_status"),
+    laptopSubmitted:g("m_emp_lapsub")==="true",bondSigned:g("m_emp_bond")==="true",
+    extraLeaves:parseFloat(g("m_emp_extra"))||0};
+  if(!rec.employeeId||!rec.name){alert("Employee ID and name are required.");return;}
+  if(orig){const i=data.employees.findIndex(x=>x.employeeId===orig);data.employees[i]=rec;}
+  else{if(data.employees.find(x=>x.employeeId===rec.employeeId)){alert("That Employee ID already exists.");return;}data.employees.push(rec);}
+  DB.save(data); closeModal("empModal"); renderAll();
+}
+
+/* DEPARTMENTS */
+function openDeptModal(){ renderDeptChips(); document.getElementById("deptModal").classList.add("open"); }
+function renderDeptChips(){
+  document.getElementById("deptChips").innerHTML=data.departments.map(d=>`<span class="dchip">${d} <button onclick="removeDept('${d.replace(/'/g,"\\'")}')">×</button></span>`).join("")||'<span class="empty">No departments yet.</span>';
+}
+function addDept(){
+  const v=document.getElementById("newDept").value.trim(); if(!v)return;
+  if(!data.departments.includes(v))data.departments.push(v);
+  document.getElementById("newDept").value=""; DB.save(data); renderDeptChips(); renderDeptFilters();
+}
+function removeDept(d){
+  const inUse=data.employees.some(e=>e.department===d);
+  if(inUse && !confirm(`"${d}" is assigned to employees. Remove it anyway? Their department stays but won't be in the list.`))return;
+  data.departments=data.departments.filter(x=>x!==d); DB.save(data); renderDeptChips(); renderDeptFilters(); renderEmployees();
+}
+
+/* INTERNS */
+let internDraft=null;
+const ATT_VALUE={ "Present":1,"First Half":0.5,"Second Half":0.5,"Absent":0,"Sick Leave":0,"Leave":0 };
+function attColor(s){ return s==="Present"?"var(--ok)":(s==="First Half"||s==="Second Half")?"var(--warn)":"var(--bad)"; }
+function renderInterns(){
+  const cm=today(), cy=cm.getFullYear(), cmo=cm.getMonth();
+  document.getElementById("internList").innerHTML=data.interns.map(it=>{
+    const daysAttended=it.attendance.reduce((s,a)=>s+(ATT_VALUE[a.status]||0),0);
+    const thisMonth=it.attendance.filter(a=>new Date(a.date).getFullYear()===cy && new Date(a.date).getMonth()===cmo);
+    const monthAttended=thisMonth.reduce((s,a)=>s+(ATT_VALUE[a.status]||0),0);
+    const avg=it.performance.length?(it.performance.reduce((s,p)=>s+Number(p.rating),0)/it.performance.length).toFixed(1):"—";
+    return `<div class="panel" style="margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <div>
+          <h3 style="margin-bottom:4px">${it.name} <span class="meta" style="font-weight:400">· ${it.internId}</span>
+            ${it.performance.length?`<span style="margin-left:8px;background:#fef3c7;color:#92400e;padding:3px 10px;border-radius:20px;font-size:13px;font-weight:700">★ ${avg}/5 overall (${it.performance.length} session${it.performance.length!==1?"s":""})</span>`:`<span class="meta" style="margin-left:8px">no rating yet</span>`}
+          </h3>
+          <div class="meta">Joined ${fmtDate(it.joinDate)} · ${MONTHS[cmo]} attendance: <b>${num(monthAttended)}</b> days · Total attended: ${num(daysAttended)} days</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button class="btn light sm" onclick="openInternModal('${it.internId}')">Edit</button>
+          <button class="btn sm" style="background:var(--ok)" onclick="internOffer('${it.internId}')">🎓 Offer letter</button>
+          <button class="btn danger sm" onclick="deleteIntern('${it.internId}')">Delete</button>
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:14px">
+        <div>
+          <div class="section-title">Attendance</div>
+          ${it.attendance.length?it.attendance.slice().reverse().map(a=>`<div class="list-row"><span>${fmtDate(a.date)}</span><span style="color:${attColor(a.status)};font-weight:600">${a.status}</span></div>`).join(""):'<div class="empty">No records.</div>'}
+        </div>
+        <div>
+          <div class="section-title">Performance</div>
+          ${it.performance.length?it.performance.slice().reverse().map(p=>`<div class="list-row"><span>${"★".repeat(p.rating)}<span class="meta"> ${fmtDate(p.date)}</span><br><span class="meta">${p.description}</span></span></div>`).join(""):'<div class="empty">No entries.</div>'}
+        </div>
+      </div>
+    </div>`;
+  }).join("")||`<div class="empty">No interns yet.</div>`;
+}
+function internOffer(id){
+  const it=data.interns.find(x=>x.internId===id);
+  if(confirm(`${it.name} received an offer letter — remove them from the intern list?`)){
+    data.interns=data.interns.filter(x=>x.internId!==id); DB.save(data); renderInterns();
+  }
+}
+function deleteIntern(id){
+  const it=data.interns.find(x=>x.internId===id);
+  if(confirm(`Delete intern ${it.name}? This cannot be undone.`)){
+    data.interns=data.interns.filter(x=>x.internId!==id); DB.save(data); renderInterns();
+  }
+}
+function openInternModal(id){
+  const it=id?data.interns.find(x=>x.internId===id):null;
+  internDraft=it?structuredClone(it):{internId:"",name:"",joinDate:iso(today()),attendance:[],performance:[]};
+  document.getElementById("internModalTitle").textContent=it?"Edit intern":"Add intern";
+  document.getElementById("m_int_id_orig").value=id||"";
+  document.getElementById("m_int_id").value=internDraft.internId;
+  document.getElementById("m_int_name").value=internDraft.name;
+  document.getElementById("m_int_join").value=internDraft.joinDate;
+  document.getElementById("m_int_attdate").value=iso(today());
+  document.getElementById("m_int_perfdesc").value="";
+  refreshInternPreview(); document.getElementById("internModal").classList.add("open");
+}
+function refreshInternPreview(){
+  document.getElementById("attPreview").innerHTML=internDraft.attendance.length?internDraft.attendance.map(a=>`${fmtDate(a.date)}: ${a.status}`).join("  ·  "):"No attendance added yet.";
+  document.getElementById("perfPreview").innerHTML=internDraft.performance.length?internDraft.performance.map(p=>`★${p.rating} ${fmtDate(p.date)} — ${p.description}`).join("<br>"):"No performance entries yet.";
+}
+function addAttendance(){
+  const d=document.getElementById("m_int_attdate").value, s=document.getElementById("m_int_attstatus").value;
+  if(!d)return; internDraft.attendance=internDraft.attendance.filter(a=>a.date!==d);
+  internDraft.attendance.push({date:d,status:s}); internDraft.attendance.sort((a,b)=>a.date<b.date?-1:1); refreshInternPreview();
+}
+function addPerf(){
+  const r=document.getElementById("m_int_rating").value, desc=document.getElementById("m_int_perfdesc").value.trim();
+  if(!desc)return; internDraft.performance.push({date:iso(today()),rating:Number(r),description:desc});
+  document.getElementById("m_int_perfdesc").value=""; refreshInternPreview();
+}
+function saveIntern(){
+  internDraft.internId=document.getElementById("m_int_id").value.trim();
+  internDraft.name=document.getElementById("m_int_name").value.trim();
+  internDraft.joinDate=document.getElementById("m_int_join").value;
+  if(!internDraft.internId||!internDraft.name){alert("Intern ID and name are required.");return;}
+  const orig=document.getElementById("m_int_id_orig").value;
+  if(orig){const i=data.interns.findIndex(x=>x.internId===orig);data.interns[i]=internDraft;}
+  else{if(data.interns.find(x=>x.internId===internDraft.internId)){alert("That Intern ID already exists.");return;}data.interns.push(internDraft);}
+  DB.save(data); closeModal("internModal"); renderInterns();
+}
+
+function closeModal(id){ document.getElementById(id).classList.remove("open"); }
+
+/* BACKUP / RESTORE (save the whole dataset to a file you can keep in OneDrive) */
+function backupData(){
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob); const a=document.createElement("a");
+  a.href=url; a.download=`hr-backup-${iso(today())}.json`; a.click(); URL.revokeObjectURL(url);
+}
+function restoreData(ev){
+  const f=ev.target.files[0]; if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const d=JSON.parse(r.result);
+      if(!Array.isArray(d.employees)||!Array.isArray(d.leaves)){ alert("This doesn't look like a valid HR backup file."); return; }
+      if(!confirm("Restore this backup? It will replace ALL current data.")) return;
+      data=d;
+      if(!data.settings) data.settings={earnedAllowance:15,sickAllowance:5};
+      if(!data.departments) data.departments=[];
+      if(!data.interns) data.interns=[];
+      DB.save(data); initFilters(); renderAll(); alert("Backup restored.");
+    }catch(e){ alert("Could not read that file."); }
+  };
+  r.readAsText(f); ev.target.value="";
+}
+
+/* BOOT */
+if(sessionStorage.getItem("hr_auth")==="1"){ startApp(); }
+document.getElementById("loginPass").addEventListener("keydown",e=>{ if(e.key==="Enter")doLogin(); });
+</script>
+</body>
+</html>
