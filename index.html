@@ -257,7 +257,7 @@
           <thead><tr>
             <th>Emp ID</th><th>Name</th><th>Department</th><th>Join date</th>
             <th>Laptop #</th><th>Status</th><th class="center">Laptop submitted</th>
-            <th class="center">Bond signed</th><th class="center">Extra EL</th><th class="center">Total leaves taken</th><th></th>
+            <th class="center">Bond signed</th><th class="center">Carry fwd</th><th class="center">Total leaves taken</th><th></th>
           </tr></thead>
           <tbody id="empBody"></tbody>
         </table>
@@ -302,7 +302,7 @@
         <div class="field"><label>Bond signed</label><select id="m_emp_bond"><option value="false">No</option><option value="true">Yes</option></select></div>
       </div>
       <div class="row">
-        <div class="field"><label>Extra earned leaves <span style="font-weight:400;color:var(--muted)">(added to this employee's allowance)</span></label><input id="m_emp_extra" type="number" min="0" value="0"></div>
+        <div class="field"><label>Carry-forward leaves <span style="font-weight:400;color:var(--muted)">(opening balance brought into Jan 2027)</span></label><input id="m_emp_extra" type="number" min="0" value="0"></div>
         <div class="field"></div>
       </div>
       <button class="btn" onclick="saveEmployee()">Save</button>
@@ -371,6 +371,7 @@ const CONFIG = {
   SUPABASE_ANON_KEY: "sb_publishable_dhPkHyOY0WEw4yA9JCJsuQ_q6r9DYJX"
 };
 const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+const PROGRAM_START_YEAR = 2027; // earned-leave accrual begins in January of this year
 
 /* Leave types -> codes (matches the reference sheet) */
 const LEAVE_TYPES = {
@@ -504,9 +505,11 @@ function minLeaveYear(){ let min=null; data.leaves.forEach(l=>{const y=new Date(
 /* Earned Leave carries forward: leftover EL at end of previous year is added on top of the fixed allowance. Sick leave does not carry. */
 function empExtra(empId){ const e=data.employees.find(x=>x.employeeId===empId); return e&&e.extraLeaves?Number(e.extraLeaves):0; }
 function empStartYear(empId){
+  // accrual starts in the program year, or the employee's join year if they join later
   const e=data.employees.find(x=>x.employeeId===empId);
-  if(e&&e.joinDate){ const y=new Date(e.joinDate).getFullYear(); if(!isNaN(y)) return y; }
-  return today().getFullYear(); // fallback if no join date
+  let jy=PROGRAM_START_YEAR;
+  if(e&&e.joinDate){ const y=new Date(e.joinDate).getFullYear(); if(!isNaN(y)) jy=y; }
+  return Math.max(PROGRAM_START_YEAR, jy);
 }
 /* Earned-leave available in a given year:
    fixed allowance granted EVERY year from the join year onward, plus the one-time
@@ -615,7 +618,7 @@ async function saveLeave(){
 function initFilters(){
   const ys=document.getElementById("f_year"); const cy=today().getFullYear();
   let opts=""; for(let y=cy-2;y<=cy+15;y++) opts+=`<option value="${y}">${y}</option>`;
-  ys.innerHTML=opts; ys.value=cy;
+  ys.innerHTML=opts; ys.value=Math.max(cy,PROGRAM_START_YEAR);
   document.getElementById("f_month").innerHTML=MONTHS.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
   document.getElementById("f_month").value=today().getMonth();
 }
@@ -670,7 +673,7 @@ function renderLeaves(){
     const avail=elAvailable(e.employeeId,y); const carry=elCarryForward(e.employeeId,y); const extra=empExtra(e.employeeId);
     const elLeft=avail-yE, skLeft=data.settings.sickAllowance-yS;
     const dash=n=>n?num(n):"-";
-    const elLeftCell=`<td class="tot" style="color:${elLeft<0?'var(--bad)':'var(--earned)'}" title="Available ${num(avail)} (fixed ${num(data.settings.earnedAllowance)}/yr from ${empStartYear(e.employeeId)}${extra?(', extra '+num(extra)):''}${carry?(', carried '+num(carry)):''}) − applied ${num(yE)}">${num(elLeft)}${carry?`<br><span style="font-weight:400;font-size:10px;color:var(--muted)">incl. +${num(carry)} carried</span>`:''}</td>`;
+    const elLeftCell=`<td class="tot" style="color:${elLeft<0?'var(--bad)':'var(--earned)'}" title="Available ${num(avail)} (fixed ${num(data.settings.earnedAllowance)}/yr from ${empStartYear(e.employeeId)}${extra?(', opening c/f '+num(extra)):''}${carry?(', carried '+num(carry)):''}) − applied ${num(yE)}">${num(elLeft)}${carry?`<br><span style="font-weight:400;font-size:10px;color:var(--muted)">incl. +${num(carry)} carried</span>`:''}</td>`;
     const skLeftCell=`<td class="tot" style="color:${skLeft<0?'var(--bad)':'var(--earned)'}">${num(skLeft)}</td>`;
     body+=`<tr><td class="id">${e.employeeId}</td><td class="emp">${e.name}</td>${cells}<td class="tot">${dash(tE)}</td>${elLeftCell}<td class="tot">${dash(tS)}</td>${skLeftCell}<td class="tot">${dash(tW)}</td><td class="tot">${dash(tL)}</td><td class="tot">${dash(total)}</td></tr>`;
   });
